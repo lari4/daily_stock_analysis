@@ -395,3 +395,276 @@ Output: TrendAnalysisResult
 ```
 
 ---
+
+## 2. Market Review Pipeline
+
+### Overview
+
+The Market Review Pipeline generates daily A-share market review reports. It's simpler than the stock analysis pipeline since it deals with market-level data rather than individual stocks.
+
+### Pipeline Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         MARKET REVIEW PIPELINE                               │
+│                      (Daily Market Analysis Flow)                            │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+         ┌─────────────────┐
+         │   START:        │
+         │   run_daily_    │
+         │   review()      │
+         └────────┬────────┘
+                  │
+                  ▼
+         ┌─────────────────┐
+         │  STAGE 1:       │
+         │  GET OVERVIEW   │
+         └────────┬────────┘
+                  │
+                  ▼
+         ┌─────────────────────────────────────┐
+         │     get_market_overview()           │
+         │        (market_analyzer.py)         │
+         │                                     │
+         │  ┌─────────────────────────────┐    │
+         │  │  _get_main_indices()        │    │
+         │  │                             │    │
+         │  │  Fetches from Akshare:      │    │
+         │  │  - Shanghai Composite       │    │
+         │  │  - Shenzhen Component       │    │
+         │  │  - ChiNext Index            │    │
+         │  │  - STAR 50                  │    │
+         │  │  - SSE 50                   │    │
+         │  │  - CSI 300                  │    │
+         │  └─────────────────────────────┘    │
+         │                                     │
+         │  ┌─────────────────────────────┐    │
+         │  │  _get_market_statistics()   │    │
+         │  │                             │    │
+         │  │  Calculates:                │    │
+         │  │  - Up count                 │    │
+         │  │  - Down count               │    │
+         │  │  - Flat count               │    │
+         │  │  - Limit up count           │    │
+         │  │  - Limit down count         │    │
+         │  │  - Total turnover           │    │
+         │  └─────────────────────────────┘    │
+         │                                     │
+         │  ┌─────────────────────────────┐    │
+         │  │  _get_sector_rankings()     │    │
+         │  │                             │    │
+         │  │  Gets:                      │    │
+         │  │  - Top 5 gaining sectors    │    │
+         │  │  - Top 5 losing sectors     │    │
+         │  └─────────────────────────────┘    │
+         │                                     │
+         │  ┌─────────────────────────────┐    │
+         │  │  _get_north_flow()          │    │
+         │  │                             │    │
+         │  │  Gets:                      │    │
+         │  │  - North-bound capital flow │    │
+         │  └─────────────────────────────┘    │
+         │                                     │
+         └────────┬────────────────────────────┘
+                  │
+                  ▼
+         ┌─────────────────────────────────────┐
+         │            MarketOverview           │
+         │                                     │
+         │  {                                  │
+         │    date: "2026-01-12",              │
+         │    indices: [MarketIndex...],       │
+         │    up_count: 2500,                  │
+         │    down_count: 2100,                │
+         │    flat_count: 100,                 │
+         │    limit_up_count: 45,              │
+         │    limit_down_count: 12,            │
+         │    total_amount: 980.5,  # billion  │
+         │    north_flow: 2.5,      # billion  │
+         │    top_sectors: [...],              │
+         │    bottom_sectors: [...]            │
+         │  }                                  │
+         └────────┬────────────────────────────┘
+                  │
+                  ▼
+         ┌─────────────────┐
+         │  STAGE 2:       │
+         │  SEARCH NEWS    │
+         └────────┬────────┘
+                  │
+                  ▼
+         ┌─────────────────────────────────────┐
+         │      search_market_news()           │
+         │        (market_analyzer.py)         │
+         │                                     │
+         │  Search queries:                    │
+         │  1. "A-share market review {month}" │
+         │  2. "Stock market analysis today"   │
+         │  3. "A-share hot sectors {month}"   │
+         │                                     │
+         │  Uses SearchService with:           │
+         │  - stock_code = "market"            │
+         │  - stock_name = "Market"            │
+         │  - max_results = 3 per query        │
+         │                                     │
+         └────────┬────────────────────────────┘
+                  │
+                  ▼
+         ┌─────────────────────────────────────┐
+         │      List[SearchResult]             │
+         │                                     │
+         │  News items with:                   │
+         │  - title                            │
+         │  - snippet                          │
+         │  - url                              │
+         │  - source                           │
+         │  - published_date                   │
+         └────────┬────────────────────────────┘
+                  │
+                  ▼
+         ┌─────────────────┐
+         │  STAGE 3:       │
+         │  BUILD PROMPT   │
+         └────────┬────────┘
+                  │
+                  ▼
+         ┌─────────────────────────────────────┐
+         │      _build_review_prompt()         │
+         │        (market_analyzer.py)         │
+         │                                     │
+         │  Constructs prompt with:            │
+         │  - Date                             │
+         │  - Index data (formatted)           │
+         │  - Market statistics                │
+         │  - Sector rankings                  │
+         │  - News items                       │
+         │  - Output format template           │
+         │                                     │
+         │  See: PROMPTS_DOCUMENTATION.md #3   │
+         └────────┬────────────────────────────┘
+                  │
+                  ▼
+         ┌─────────────────┐
+         │  STAGE 4:       │
+         │  AI GENERATION  │
+         └────────┬────────┘
+                  │
+                  ▼
+         ┌─────────────────────────────────────┐
+         │     generate_market_review()        │
+         │        (market_analyzer.py)         │
+         │                                     │
+         │  ┌─────────────────────────────┐    │
+         │  │   Check AI Availability     │    │
+         │  └──────────────┬──────────────┘    │
+         │                 │                   │
+         │        ┌────────┴────────┐          │
+         │        │                 │          │
+         │     Available        Unavailable    │
+         │        │                 │          │
+         │        ▼                 ▼          │
+         │  ┌──────────────┐  ┌──────────────┐ │
+         │  │ Call Gemini/ │  │ Use template │ │
+         │  │ OpenAI API   │  │ fallback     │ │
+         │  │              │  │              │ │
+         │  │ temperature: │  │ _generate_   │ │
+         │  │ 0.7          │  │ template_    │ │
+         │  │ max_tokens:  │  │ review()     │ │
+         │  │ 2048         │  │              │ │
+         │  └──────┬───────┘  └──────┬───────┘ │
+         │         │                 │         │
+         │         └────────┬────────┘         │
+         │                  │                  │
+         └──────────────────┼──────────────────┘
+                           │
+                           ▼
+         ┌─────────────────────────────────────┐
+         │        Markdown Report              │
+         │                                     │
+         │  ## 2026-01-12 Market Review        │
+         │                                     │
+         │  ### 1. Market Summary              │
+         │  Today, the A-share market...       │
+         │                                     │
+         │  ### 2. Index Commentary            │
+         │  The Shanghai Composite...          │
+         │                                     │
+         │  ### 3. Capital Flow Analysis       │
+         │  North-bound capital showed...      │
+         │                                     │
+         │  ### 4. Hot Spot Analysis           │
+         │  The semiconductor sector...        │
+         │                                     │
+         │  ### 5. Market Outlook              │
+         │  Tomorrow, the market...            │
+         │                                     │
+         │  ### 6. Risk Warning                │
+         │  - Watch for...                     │
+         └─────────────────────────────────────┘
+```
+
+### Stage Details
+
+#### Stage 1: Get Market Overview
+
+```
+     get_market_overview()
+              │
+     ┌────────┼────────┬────────────┬─────────────┐
+     │        │        │            │             │
+     ▼        ▼        ▼            ▼             ▼
+┌─────────┐┌─────────┐┌──────────┐┌───────────┐┌──────────┐
+│ Get     ││ Get     ││ Get      ││ Get       ││ Get      │
+│ Indices ││ Up/Down ││ Limit    ││ Sectors   ││ North    │
+│ Data    ││ Counts  ││ Up/Down  ││ Rankings  ││ Flow     │
+└────┬────┘└────┬────┘└────┬─────┘└─────┬─────┘└────┬─────┘
+     │         │          │            │           │
+     │         │          │            │           │
+     └─────────┴──────────┴────────────┴───────────┘
+                          │
+                          ▼
+                  MarketOverview
+```
+
+#### Data Sources
+
+| Data | Akshare Function | Output |
+|------|------------------|--------|
+| Index Quotes | `stock_zh_index_spot_em()` | Current price, change, volume |
+| Market Stats | `stock_zh_a_spot_em()` | All A-share real-time quotes |
+| Sector Rankings | `stock_board_industry_name_em()` | Industry sector performance |
+| North-bound Flow | `stock_hsgt_north_net_flow_in_em()` | Daily capital flow |
+
+### Prompt vs Output Format
+
+| Aspect | Stock Analysis | Market Review |
+|--------|---------------|---------------|
+| **System Prompt** | Constant (~2000 tokens) | None (embedded in user prompt) |
+| **User Prompt** | Dynamic data tables | Data + format template |
+| **Output Format** | JSON (Decision Dashboard) | Markdown (6 sections) |
+| **Temperature** | 0.7 | 0.7 |
+| **Max Tokens** | 8192 | 2048 |
+
+### Fallback Behavior
+
+When AI is unavailable, the system generates a template-based report:
+
+```
+┌─────────────────────────────────────┐
+│   _generate_template_review()       │
+│                                     │
+│  Uses MarketOverview data to:       │
+│  - Determine market mood            │
+│    (strong up/slight up/down/etc)   │
+│  - Format index data                │
+│  - Format statistics table          │
+│  - List top/bottom sectors          │
+│  - Add generic risk warning         │
+│                                     │
+│  Output: Basic markdown report      │
+│  (no AI interpretation)             │
+└─────────────────────────────────────┘
+```
+
+---
