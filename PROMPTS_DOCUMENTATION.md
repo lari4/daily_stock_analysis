@@ -385,3 +385,128 @@ The template replaces placeholders with actual values:
 | `{news_context}` | Search service results | Multi-dimensional news text |
 
 ---
+
+## 3. Market Review Prompt
+
+### Location
+`market_analyzer.py` - Lines 362-445 (Method: `MarketAnalyzer._build_review_prompt()`)
+
+### Purpose
+This prompt instructs the AI to generate a daily A-share market review report. Unlike the stock analysis prompt (which outputs JSON), this prompt specifically requires **pure Markdown text output** for readability.
+
+### Key Features
+- **Pure Markdown Output**: Explicitly forbids JSON output
+- **Structured Sections**: Defines specific sections for the report
+- **Data-Driven Analysis**: Provides real market data for AI to interpret
+- **Template Guidance**: Shows exact output format expected
+
+### Data Sources Used
+1. **Index Data (Akshare)**: Shanghai, Shenzhen, ChiNext, STAR Market indices
+2. **Market Statistics**: Up/down counts, limit up/down counts
+3. **Sector Rankings**: Top/bottom performing sectors
+4. **Capital Flow**: North-bound capital flow, total turnover
+5. **News Search**: Market-related news from search service
+
+### Prompt Template
+
+```
+You are a professional A-share market analyst. Please generate a concise market
+review report based on the following data.
+
+[IMPORTANT] Output Requirements:
+- Must output in pure Markdown text format
+- Do NOT output JSON format
+- Do NOT output code blocks
+- Use emojis sparingly (at most 1 per heading)
+
+---
+
+# Today's Market Data
+
+## Date
+{date}
+
+## Main Indices
+- Shanghai Composite: {sh_current} ({direction}{sh_change_pct}%)
+- Shenzhen Component: {sz_current} ({direction}{sz_change_pct}%)
+- ChiNext Index: {cy_current} ({direction}{cy_change_pct}%)
+...
+
+## Market Overview
+- Rising: {up_count} stocks | Falling: {down_count} stocks | Flat: {flat_count} stocks
+- Limit Up: {limit_up_count} stocks | Limit Down: {limit_down_count} stocks
+- Total Turnover: {total_amount} billion yuan
+- North-bound Capital: {north_flow} billion yuan
+
+## Sector Performance
+Leading: {top_sectors_text}
+Lagging: {bottom_sectors_text}
+
+## Market News
+{news_text}
+
+---
+
+# Output Format Template (Please strictly follow this format)
+
+## {date} Market Review
+
+### 1. Market Summary
+(2-3 sentences summarizing today's overall market performance, including index
+movements and volume changes)
+
+### 2. Index Commentary
+(Analyze the trends of Shanghai Composite, Shenzhen Component, ChiNext, etc.)
+
+### 3. Capital Flow Analysis
+(Interpret the meaning of turnover and north-bound capital flow)
+
+### 4. Hot Spot Analysis
+(Analyze the logic and driving factors behind leading/lagging sectors)
+
+### 5. Market Outlook
+(Based on current trends and news, predict tomorrow's market direction)
+
+### 6. Risk Warning
+(Risk points that need attention)
+
+---
+
+Please output the review report content directly, do not output any other
+explanatory text.
+```
+
+### Output Example
+
+The AI generates a report like:
+
+```markdown
+## 2026-01-12 Market Review
+
+### 1. Market Summary
+Today, the A-share market showed a mixed pattern. The Shanghai Composite rose
+0.35% to close at 3,250 points, while the ChiNext fell 0.8%. Total turnover
+reached 980 billion yuan, slightly below yesterday...
+
+### 2. Index Commentary
+The Shanghai Composite continued its consolidation around 3,250 points...
+
+### 3. Capital Flow Analysis
+North-bound capital showed net inflow of 2.5 billion yuan...
+
+### 4. Hot Spot Analysis
+The semiconductor sector led gains (+3.2%) driven by...
+
+### 5. Market Outlook
+Tomorrow, the market is expected to continue testing 3,260 resistance...
+
+### 6. Risk Warning
+- Ongoing uncertainty in global markets
+- Watch for profit-taking pressure near resistance levels
+```
+
+### Fallback Behavior
+
+If AI is unavailable, the system generates a template-based report using `_generate_template_review()` method with basic data formatting.
+
+---
