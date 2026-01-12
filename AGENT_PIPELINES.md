@@ -668,3 +668,395 @@ When AI is unavailable, the system generates a template-based report:
 ```
 
 ---
+
+## 3. Complete System Pipeline
+
+### Overview
+
+The complete system pipeline orchestrates both individual stock analysis and market review, with concurrent processing for efficiency. This is the main entry point when running the application.
+
+### Full Pipeline Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         COMPLETE SYSTEM PIPELINE                             │
+│                            (main.py: main())                                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+                              [Start]
+                                 │
+                                 ▼
+                    ┌────────────────────────┐
+                    │   Parse Arguments      │
+                    │   Load Configuration   │
+                    │   Setup Logging        │
+                    └───────────┬────────────┘
+                                │
+                                ▼
+                    ┌────────────────────────┐
+                    │   Validate Config      │
+                    │   Check API Keys       │
+                    └───────────┬────────────┘
+                                │
+                    ┌───────────┴───────────┐
+                    │                       │
+                    ▼                       ▼
+          ┌──────────────────┐    ┌──────────────────┐
+          │  --market-review │    │  Normal Mode     │
+          │  flag set?       │    │  or Schedule     │
+          └────────┬─────────┘    └────────┬─────────┘
+                   │                       │
+                Yes│                       │
+                   │                       ▼
+                   │            ┌────────────────────────┐
+                   │            │   Initialize Pipeline  │
+                   │            │   StockAnalysisPipeline│
+                   │            └───────────┬────────────┘
+                   │                        │
+                   │                        ▼
+                   │            ┌────────────────────────┐
+                   │            │   Load Stock List      │
+                   │            │   from Config          │
+                   │            └───────────┬────────────┘
+                   │                        │
+                   │                        ▼
+                   │            ┌────────────────────────────────────────┐
+                   │            │         ThreadPoolExecutor             │
+                   │            │         (max_workers=3)                │
+                   │            │                                        │
+                   │            │   ┌──────────────────────────────┐     │
+                   │            │   │  For each stock in list:     │     │
+                   │            │   │                              │     │
+                   │            │   │  process_single_stock()      │     │
+                   │            │   │  ├─ fetch_and_save_data()    │     │
+                   │            │   │  └─ analyze_stock()          │     │
+                   │            │   │     ├─ Get realtime quote    │     │
+                   │            │   │     ├─ Get chip data         │     │
+                   │            │   │     ├─ Run trend analyzer    │     │
+                   │            │   │     ├─ Search news intel     │     │
+                   │            │   │     ├─ Build context         │     │
+                   │            │   │     └─ AI analysis           │     │
+                   │            │   └──────────────────────────────┘     │
+                   │            │                                        │
+                   │            │   Running concurrently:                │
+                   │            │   [Stock 1] [Stock 2] [Stock 3] ...   │
+                   │            │                                        │
+                   │            └───────────────┬────────────────────────┘
+                   │                            │
+                   │                            ▼
+                   │            ┌────────────────────────┐
+                   │            │   Collect Results      │
+                   │            │   List[AnalysisResult] │
+                   │            └───────────┬────────────┘
+                   │                        │
+                   │                        ▼
+                   │            ┌────────────────────────┐
+                   │            │   Send Notifications   │
+                   │            │   (if enabled)         │
+                   │            │                        │
+                   │            │   generate_dashboard_  │
+                   │            │   report()             │
+                   │            │                        │
+                   │            │   send() to all        │
+                   │            │   channels             │
+                   │            └───────────┬────────────┘
+                   │                        │
+                   │                        ▼
+                   │            ┌────────────────────────┐
+                   │            │   Market Review        │
+                   │            │   Enabled?             │
+                   │            └───────────┬────────────┘
+                   │                        │
+                   │           ┌────────────┴────────────┐
+                   │           │                         │
+                   │          Yes                       No
+                   │           │                         │
+                   ▼           ▼                         │
+          ┌──────────────────────────┐                   │
+          │   run_market_review()    │                   │
+          │                          │                   │
+          │   1. Get market overview │                   │
+          │   2. Search market news  │                   │
+          │   3. Build prompt        │                   │
+          │   4. Generate AI report  │                   │
+          │   5. Send notification   │                   │
+          └────────────┬─────────────┘                   │
+                       │                                 │
+                       └─────────────┬───────────────────┘
+                                     │
+                                     ▼
+                          ┌────────────────────┐
+                          │   Output Summary   │
+                          │   Log Statistics   │
+                          └────────────────────┘
+                                     │
+                                     ▼
+                                  [End]
+```
+
+### Execution Modes
+
+The system supports three execution modes:
+
+```
+                         ┌─────────────────┐
+                         │  Command Line   │
+                         │  Arguments      │
+                         └────────┬────────┘
+                                  │
+              ┌───────────────────┼───────────────────┐
+              │                   │                   │
+              ▼                   ▼                   ▼
+    ┌──────────────────┐ ┌──────────────────┐ ┌──────────────────┐
+    │ --market-review  │ │ --schedule       │ │ (default)        │
+    │                  │ │                  │ │                  │
+    │ Only run market  │ │ Run daily at    │ │ Single run:      │
+    │ review pipeline  │ │ scheduled time   │ │ stocks + market  │
+    │ Skip stock       │ │ (default 18:00) │ │ review           │
+    │ analysis         │ │                  │ │                  │
+    └──────────────────┘ └──────────────────┘ └──────────────────┘
+```
+
+### Concurrency Model
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         CONCURRENT PROCESSING                                │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+Stock List: [600519, 000001, 300750, 002594, 600036]
+                    │
+                    ▼
+         ┌─────────────────────────┐
+         │    ThreadPoolExecutor   │
+         │    max_workers = 3      │
+         └─────────────────────────┘
+                    │
+      ┌─────────────┼─────────────┐
+      │             │             │
+      ▼             ▼             ▼
+ ┌─────────┐  ┌─────────┐  ┌─────────┐
+ │ Worker1 │  │ Worker2 │  │ Worker3 │
+ │ 600519  │  │ 000001  │  │ 300750  │  ← Running
+ └────┬────┘  └────┬────┘  └────┬────┘
+      │           │            │
+      ▼           │            │
+ Complete         │            │
+      │           ▼            │
+      │       Complete         │
+      │           │            ▼
+      │           │        Complete
+      │           │            │
+      ▼           ▼            ▼
+ ┌─────────┐  ┌─────────┐  ┌─────────┐
+ │ Worker1 │  │ Worker2 │  │         │
+ │ 002594  │  │ 600036  │  │ (idle)  │  ← Next batch
+ └─────────┘  └─────────┘  └─────────┘
+
+Why max_workers=3?
+- Avoid triggering API rate limits
+- Prevent IP blocking from data sources
+- Balance speed vs stability
+```
+
+### Notification Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         NOTIFICATION FLOW                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+        List[AnalysisResult]
+                │
+                ▼
+    ┌───────────────────────────┐
+    │ generate_dashboard_report │
+    │                           │
+    │ Creates detailed report   │
+    │ with all analysis data    │
+    └─────────────┬─────────────┘
+                  │
+                  ├──────────────────────────────────┐
+                  │                                  │
+                  ▼                                  ▼
+    ┌───────────────────────────┐    ┌───────────────────────────┐
+    │ save_report_to_file()     │    │ generate_wechat_dashboard │
+    │                           │    │                           │
+    │ ./reports/YYYY-MM-DD.md   │    │ Condensed version for     │
+    │                           │    │ push notifications        │
+    └───────────────────────────┘    └─────────────┬─────────────┘
+                                                   │
+                                                   ▼
+                                     ┌───────────────────────────┐
+                                     │  NotificationService.     │
+                                     │  send()                   │
+                                     └─────────────┬─────────────┘
+                                                   │
+           ┌───────────────────┬───────────────────┼───────────────────┬───────────────────┐
+           │                   │                   │                   │                   │
+           ▼                   ▼                   ▼                   ▼                   ▼
+    ┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+    │   WeChat    │     │   Feishu    │     │  Telegram   │     │   Email     │     │  Custom     │
+    │   Work      │     │   (Lark)    │     │   Bot       │     │   SMTP      │     │  Webhook    │
+    │             │     │             │     │             │     │             │     │             │
+    │  Webhook    │     │  Webhook    │     │  Bot API    │     │  sendmail   │     │  POST JSON  │
+    └─────────────┘     └─────────────┘     └─────────────┘     └─────────────┘     └─────────────┘
+
+All configured channels receive notifications simultaneously.
+Failures in one channel don't affect others.
+```
+
+---
+
+## 4. Data Flow Summary
+
+### Complete Data Flow Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         COMPLETE DATA FLOW                                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    EXTERNAL DATA SOURCES                    INTERNAL PROCESSING
+    ═══════════════════                      ═══════════════════
+
+    ┌─────────────┐
+    │   Akshare   │──────┐
+    │  (Primary)  │      │
+    └─────────────┘      │
+                         │     ┌───────────────────┐
+    ┌─────────────┐      ├────▶│  DataFetcher      │
+    │   Tushare   │──────┤     │  Manager          │
+    │  (Backup)   │      │     └─────────┬─────────┘
+    └─────────────┘      │               │
+                         │               ▼
+    ┌─────────────┐      │     ┌───────────────────┐
+    │  Akshare    │──────┼────▶│  SQLite Database  │
+    │  Realtime   │      │     │  (storage.py)     │
+    └─────────────┘      │     └─────────┬─────────┘
+                         │               │
+    ┌─────────────┐      │               │
+    │  Akshare    │──────┘               │
+    │  Chips      │                      │
+    └─────────────┘                      │
+                                         │
+    ┌─────────────┐                      │
+    │   Tavily    │──────┐               │
+    │  (Primary)  │      │               │
+    └─────────────┘      │               │
+                         │               │
+    ┌─────────────┐      │     ┌─────────▼─────────┐
+    │  SerpAPI    │──────┴────▶│  Context Builder  │
+    │  (Backup)   │            │  (_enhance_       │
+    └─────────────┘            │   context)        │
+                               └─────────┬─────────┘
+                                         │
+                                         │
+                               ┌─────────▼─────────┐
+                               │  StockTrend       │
+                               │  Analyzer         │
+                               │  (Rule-based)     │
+                               └─────────┬─────────┘
+                                         │
+                                         │
+                               ┌─────────▼─────────┐
+                               │  Prompt Builder   │
+                               │  (_format_prompt) │
+                               └─────────┬─────────┘
+                                         │
+                                         │
+    AI SERVICES                          │
+    ═══════════                          │
+                                         │
+    ┌─────────────┐            ┌─────────▼─────────┐
+    │  Gemini     │◀───────────│  GeminiAnalyzer   │
+    │  (Primary)  │            │                   │
+    └─────────────┘            └─────────┬─────────┘
+                                         │
+    ┌─────────────┐                      │
+    │  OpenAI     │◀── (fallback) ───────┤
+    │ Compatible  │                      │
+    └─────────────┘                      │
+                                         │
+                               ┌─────────▼─────────┐
+                               │  Response Parser  │
+                               │  (_parse_response)│
+                               └─────────┬─────────┘
+                                         │
+                                         │
+    OUTPUTS                              │
+    ═══════                              │
+                                         │
+                               ┌─────────▼─────────┐
+                               │ AnalysisResult    │
+                               │ (Structured Data) │
+                               └─────────┬─────────┘
+                                         │
+              ┌──────────────────────────┼──────────────────────────┐
+              │                          │                          │
+              ▼                          ▼                          ▼
+    ┌─────────────────┐        ┌─────────────────┐        ┌─────────────────┐
+    │  Local Report   │        │  Push Notifs    │        │  Console Log    │
+    │  (Markdown)     │        │  (Multi-channel)│        │  (Summary)      │
+    └─────────────────┘        └─────────────────┘        └─────────────────┘
+```
+
+### Data Transformation Summary
+
+| Stage | Input | Transformation | Output |
+|-------|-------|----------------|--------|
+| **Data Fetch** | Stock code | API calls | OHLCV DataFrame |
+| **Storage** | DataFrame | SQLite save + MA calculation | Analysis context dict |
+| **Realtime** | Stock code | Akshare API | RealtimeQuote object |
+| **Chips** | Stock code | Akshare API | ChipDistribution object |
+| **Trend Analysis** | OHLCV DataFrame | Rule-based scoring | TrendAnalysisResult |
+| **News Search** | Stock name + keywords | Search API calls | SearchResponse list |
+| **Context Build** | All above data | Dict merging | Enhanced context dict |
+| **Prompt Build** | Context dict | Markdown formatting | User prompt string |
+| **AI Analysis** | System + User prompt | LLM inference | JSON response |
+| **Parse Response** | JSON string | Parse + validate | AnalysisResult object |
+| **Notification** | AnalysisResult list | Report generation | Markdown messages |
+
+---
+
+## Appendix: Key Method Reference
+
+### main.py
+| Method | Purpose |
+|--------|---------|
+| `main()` | Entry point, arg parsing, mode selection |
+| `run_full_analysis()` | Orchestrates stocks + market review |
+| `run_market_review()` | Standalone market review execution |
+| `StockAnalysisPipeline.run()` | Main stock analysis loop |
+| `StockAnalysisPipeline.process_single_stock()` | Single stock processing |
+| `StockAnalysisPipeline.analyze_stock()` | Enhanced analysis with all data |
+| `StockAnalysisPipeline._enhance_context()` | Merge all data sources |
+
+### analyzer.py
+| Method | Purpose |
+|--------|---------|
+| `GeminiAnalyzer.analyze()` | Main AI analysis entry |
+| `GeminiAnalyzer._format_prompt()` | Build user prompt from context |
+| `GeminiAnalyzer._call_api_with_retry()` | API call with retry/fallback |
+| `GeminiAnalyzer._parse_response()` | Parse JSON from AI response |
+
+### market_analyzer.py
+| Method | Purpose |
+|--------|---------|
+| `MarketAnalyzer.run_daily_review()` | Main market review entry |
+| `MarketAnalyzer.get_market_overview()` | Fetch all market data |
+| `MarketAnalyzer.search_market_news()` | Search market-related news |
+| `MarketAnalyzer.generate_market_review()` | AI report generation |
+| `MarketAnalyzer._build_review_prompt()` | Build market review prompt |
+
+### search_service.py
+| Method | Purpose |
+|--------|---------|
+| `SearchService.search_stock_news()` | Single query stock news search |
+| `SearchService.search_comprehensive_intel()` | Multi-dimensional search |
+| `SearchService.format_intel_report()` | Format results for AI |
+
+---
+
+*Document generated: 2026-01-12*
+*Related document: PROMPTS_DOCUMENTATION.md*
