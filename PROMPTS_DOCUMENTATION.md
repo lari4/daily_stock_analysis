@@ -510,3 +510,140 @@ Tomorrow, the market is expected to continue testing 3,260 resistance...
 If AI is unavailable, the system generates a template-based report using `_generate_template_review()` method with basic data formatting.
 
 ---
+
+## 4. Search Query Templates
+
+### Location
+`search_service.py` - Multiple locations:
+- Lines 409-417: Default focus keywords
+- Lines 519-535: Multi-dimensional search queries
+
+### Purpose
+These are not AI prompts per se, but search query templates used to gather intelligence from external search engines (Tavily, SerpAPI) before feeding results to the AI. They implement the "multi-dimensional intelligence search" strategy.
+
+### 4.1 Default Focus Keywords
+
+**Location**: `search_service.py` - Lines 409-417 (Method: `search_stock_news()`)
+
+**Purpose**: Default keywords to focus on when searching for stock news, aligned with the trading philosophy's risk focus areas.
+
+```python
+focus_keywords = [
+    # Earnings-related
+    "annual report preview",    # Annual report previews
+    "earnings preview",         # Earnings announcements
+    "earnings flash report",    # Quick earnings reports
+
+    # Shareholder activity
+    "share reduction",          # Insider selling
+    "share increase",           # Insider buying
+    "buyback",                  # Share repurchase
+
+    # Institutional activity
+    "institutional research",   # Analyst visits
+    "institutional rating",     # Analyst ratings
+
+    # Sentiment signals
+    "positive news",            # Bullish catalysts
+    "negative news",            # Bearish catalysts
+
+    # Business progress
+    "contract",                 # New contracts
+    "order",                    # New orders
+    "winning bid"               # Contract wins
+]
+```
+
+### 4.2 Multi-Dimensional Search Queries
+
+**Location**: `search_service.py` - Lines 519-535 (Method: `search_comprehensive_intel()`)
+
+**Purpose**: Execute multiple targeted searches to gather comprehensive intelligence about a stock.
+
+```python
+search_dimensions = [
+    {
+        'name': 'latest_news',
+        'query': "{stock_name} {stock_code} latest news {current_month}",
+        'desc': 'Latest News'
+    },
+    {
+        'name': 'risk_check',
+        'query': "{stock_name} share reduction penalty negative risk",
+        'desc': 'Risk Check'
+    },
+    {
+        'name': 'earnings',
+        'query': "{stock_name} annual report preview earnings preview earnings flash {year}",
+        'desc': 'Earnings Outlook'
+    },
+]
+```
+
+### Search Dimensions Explained
+
+| Dimension | Purpose | Example Query |
+|-----------|---------|---------------|
+| **latest_news** | Get recent news and developments | `"Kweichow Moutai 600519 latest news January 2026"` |
+| **risk_check** | Identify potential risks (reductions, penalties) | `"Kweichow Moutai share reduction penalty negative risk"` |
+| **earnings** | Find earnings-related information | `"Kweichow Moutai annual report preview earnings 2025"` |
+
+### Intelligence Report Format
+
+After searching, results are formatted using `format_intel_report()`:
+
+```
+[{stock_name} Intelligence Search Results]
+
+Latest News (source: Tavily):
+  1. [Title] [Date]
+     Summary text...
+  2. ...
+
+Risk Check (source: SerpAPI):
+  1. [Title]
+     Summary text...
+  2. ...
+
+Earnings Outlook (source: Tavily):
+  1. [Title]
+     Summary text...
+```
+
+### 4.3 Market News Search Queries
+
+**Location**: `market_analyzer.py` - Lines 285-289 (Method: `search_market_news()`)
+
+**Purpose**: Search for general market news for the daily market review.
+
+```python
+search_queries = [
+    "A-share market review {current_month}",
+    "stock market analysis today {current_month}",
+    "A-share market hot sectors {current_month}",
+]
+```
+
+### Search Engine Priority
+
+The search service tries engines in this order:
+1. **Tavily** (primary) - Optimized for AI, 1000 free requests/month
+2. **SerpAPI** (fallback) - Uses Baidu for Chinese stock news, 100 free requests/month
+
+If one engine fails, the system automatically falls back to the next available engine.
+
+---
+
+## Summary
+
+| Prompt | File | Type | Output Format | AI Model |
+|--------|------|------|---------------|----------|
+| Stock Analysis System Prompt | `analyzer.py:211-383` | System Prompt | JSON (Decision Dashboard) | Gemini/OpenAI |
+| Stock Analysis User Template | `analyzer.py:801-971` | Dynamic User Prompt | N/A (input to AI) | Gemini/OpenAI |
+| Market Review Prompt | `market_analyzer.py:362-445` | Combined Prompt | Markdown Text | Gemini/OpenAI |
+| Search Query Templates | `search_service.py:409-535` | Search Queries | N/A (search input) | N/A (Search APIs) |
+
+---
+
+*Document generated: 2026-01-12*
+*Source files: analyzer.py, market_analyzer.py, search_service.py, stock_analyzer.py*
