@@ -233,3 +233,155 @@ Please strictly output in the following JSON format, this is a complete [Decisio
 ```
 
 ---
+
+## 2. Stock Analysis User Prompt Template
+
+### Location
+`analyzer.py` - Lines 801-971 (Method: `GeminiAnalyzer._format_prompt()`)
+
+### Purpose
+This is a dynamic user prompt template that formats all available data into a structured analysis request. It takes raw data from multiple sources and presents it in a clear, organized format for the AI to analyze.
+
+### Key Features
+- **Markdown Table Format**: Uses tables for clear data presentation
+- **Multi-Source Data Integration**: Combines technical, real-time, chip, trend, and news data
+- **Warning Highlights**: Automatically highlights critical values (e.g., bias rate > 5%)
+- **Structured Sections**: Clear separation between different data types
+- **Explicit Task Requirements**: Lists specific questions the AI must answer
+
+### Data Sources Used
+1. **Database (storage.py)**: Historical OHLCV data, MA calculations
+2. **Real-time API (AkshareFetcher)**: Current price, volume ratio, turnover rate, PE/PB
+3. **Chip Distribution API**: Profit ratio, average cost, concentration
+4. **Trend Analyzer (StockTrendAnalyzer)**: Pre-computed trend signals and scores
+5. **Search Service (Tavily/SerpAPI)**: Recent news and intelligence
+
+### Prompt Template
+
+```
+# Decision Dashboard Analysis Request
+
+## Stock Basic Information
+| Item | Data |
+|------|------|
+| Stock Code | **{code}** |
+| Stock Name | **{stock_name}** |
+| Analysis Date | {date} |
+
+---
+
+## Technical Data
+
+### Today's Quotes
+| Indicator | Value |
+|------|------|
+| Close Price | {close} yuan |
+| Open Price | {open} yuan |
+| High Price | {high} yuan |
+| Low Price | {low} yuan |
+| Change % | {pct_chg}% |
+| Volume | {formatted_volume} |
+| Turnover | {formatted_amount} |
+
+### Moving Average System (Key Indicator)
+| MA | Value | Description |
+|------|------|------|
+| MA5 | {ma5} | Short-term trend line |
+| MA10 | {ma10} | Medium-short term trend line |
+| MA20 | {ma20} | Medium-term trend line |
+| MA Status | {ma_status} | Bullish/Bearish/Tangled |
+
+### Real-time Enhanced Data
+| Indicator | Value | Interpretation |
+|------|------|------|
+| Current Price | {price} yuan | |
+| **Volume Ratio** | **{volume_ratio}** | {volume_ratio_desc} |
+| **Turnover Rate** | **{turnover_rate}%** | |
+| PE Ratio (TTM) | {pe_ratio} | |
+| PB Ratio | {pb_ratio} | |
+| Total Market Cap | {total_mv} | |
+| Circulating Market Cap | {circ_mv} | |
+| 60-Day Change | {change_60d}% | Medium-term performance |
+
+### Chip Distribution Data (Efficiency Indicators)
+| Indicator | Value | Healthy Standard |
+|------|------|----------|
+| **Profit Ratio** | **{profit_ratio}%** | Caution at 70-90% |
+| Average Cost | {avg_cost} yuan | Price should be 5-15% above |
+| 90% Chip Concentration | {concentration_90}% | <15% is concentrated |
+| 70% Chip Concentration | {concentration_70}% | |
+| Chip Status | {chip_status} | |
+
+### Trend Analysis Pre-judgment (Based on Trading Philosophy)
+| Indicator | Value | Determination |
+|------|------|------|
+| Trend Status | {trend_status} | |
+| MA Alignment | {ma_alignment} | MA5>MA10>MA20 is bullish |
+| Trend Strength | {trend_strength}/100 | |
+| **Bias Rate (MA5)** | **{bias_ma5}%** | {bias_warning} |
+| Bias Rate (MA10) | {bias_ma10}% | |
+| Volume Status | {volume_status} | {volume_trend} |
+| System Signal | {buy_signal} | |
+| System Score | {signal_score}/100 | |
+
+#### System Analysis Reasons
+**Buy Reasons**:
+{signal_reasons_list}
+
+**Risk Factors**:
+{risk_factors_list}
+
+### Volume Changes
+- Volume vs yesterday: {volume_change_ratio}x
+- Price vs yesterday: {price_change_ratio}%
+
+---
+
+## Intelligence Report
+
+Below are the news search results for **{stock_name}({code})** from the past 7 days.
+Please focus on extracting:
+1. **Risk Alerts**: Share reductions, penalties, negative news
+2. **Positive Catalysts**: Earnings, contracts, policies
+3. **Earnings Expectations**: Annual report previews, earnings flash reports
+
+{news_context}
+
+---
+
+## Analysis Task
+
+Please generate a [Decision Dashboard] for **{stock_name}({code})**, strictly output in JSON format.
+
+### Key Focus (Must Be Clearly Answered):
+1. Does it satisfy MA5>MA10>MA20 bullish alignment?
+2. Is the current bias rate within safe range (<5%)? -- If >5%, must mark "No chasing high!"
+3. Is volume confirming (reduced volume pullback/breakout with volume)?
+4. Is chip structure healthy?
+5. Any major negative news? (share reduction, penalties, earnings reversal, etc.)
+
+### Decision Dashboard Requirements:
+- **Core Conclusion**: One sentence clearly stating buy/sell/wait
+- **Position-Based Advice**: What non-holders should do vs what holders should do
+- **Specific Sniper Points**: Buy price, stop loss, target price (precise to cents)
+- **Checklist**: Mark each item with ✅/⚠️/❌
+
+Please output the complete JSON format decision dashboard.
+```
+
+### Dynamic Elements
+
+The template replaces placeholders with actual values:
+
+| Placeholder | Source | Example |
+|-------------|--------|---------|
+| `{code}` | Input parameter | `600519` |
+| `{stock_name}` | Real-time quote or mapping | `Kweichow Moutai` |
+| `{ma5}`, `{ma10}`, `{ma20}` | Database MA calculation | `1820.50` |
+| `{volume_ratio}` | Real-time quote | `1.25` |
+| `{profit_ratio}` | Chip distribution API | `85.5%` |
+| `{bias_ma5}` | Trend analyzer | `+2.35%` |
+| `{bias_warning}` | Computed: `> 5%` triggers warning | `Safe` or `No chasing! >5%` |
+| `{news_context}` | Search service results | Multi-dimensional news text |
+
+---
